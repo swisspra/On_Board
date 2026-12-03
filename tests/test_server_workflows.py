@@ -64,6 +64,36 @@ def seed_project(server):
     ])
 
 
+def test_memory_agent_join_replaces_existing_agent_file_with_windows_rename_rules(tmp_path, monkeypatch):
+    server = load_server(tmp_path)
+    rename = Path.rename
+
+    def rename_without_overwrite(source, target):
+        if Path(target).exists():
+            raise FileExistsError(Path(target).name)
+        return rename(source, target)
+
+    # Windows rejects rename over an existing destination. Exercise the same
+    # restriction when running the regression on Unix.
+    monkeypatch.setattr(Path, "rename", rename_without_overwrite)
+    monkeypatch.setattr(server, "fcntl", None)
+    asyncio.run(server.memory_init(server.ProjectInitInput(description="Test project")))
+    agents_path = tmp_path / ".agent-mem" / "agents.json"
+    assert json.loads(agents_path.read_text(encoding="utf-8")) == {}
+
+    first = server.AgentJoinInput(agent_name="test-agent", agent_role="worker")
+    asyncio.run(server.memory_agent_join(first))
+    registered = json.loads(agents_path.read_text(encoding="utf-8"))
+    agent_id, = registered
+    assert registered[agent_id]["agent_name"] == "test-agent"
+
+    updated = server.AgentJoinInput(agent_name="test-agent", agent_role="lead")
+    asyncio.run(server.memory_agent_join(updated))
+    rejoined = json.loads(agents_path.read_text(encoding="utf-8"))
+    assert list(rejoined) == [agent_id]
+    assert rejoined[agent_id]["agent_role"] == "lead"
+
+
 def test_ticket_scoped_briefing_shows_ticket_details_and_related_memory(tmp_path):
     server = load_server(tmp_path)
     seed_project(server)

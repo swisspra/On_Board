@@ -269,11 +269,12 @@ class JsonMemoryStore:
         # tmp name must be unique PER PROCESS: with A2A every Desktop/Codex
         # instance runs its own server, and two concurrent saves to the same
         # fixed .tmp path interleave into one file and corrupt it (reproduced
-        # by test_a2a_multiprocess.py on agents.json). rename() stays atomic.
+        # by test_a2a_multiprocess.py on agents.json). Use replace() so an
+        # existing destination can also be overwritten on Windows.
         tmp = fp.with_suffix(f".tmp.{os.getpid()}")
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2, ensure_ascii=False, default=str)
-        tmp.rename(fp)
+        tmp.replace(fp)
 
     def path(self, name: str) -> Path:
         return self.memory_dir / name
